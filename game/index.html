@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canyon Run — Best Flight Game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1622;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #eaf4ff; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #hud.on { display: block; }
+  .panel { position: absolute; background: rgba(8, 20, 32, 0.72); border: 1px solid rgba(140, 200, 255, 0.35);
+    border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(2px); }
+  .panel .label { font-size: 10px; letter-spacing: 0.18em; color: #8fc3ee; text-transform: uppercase; }
+  .panel .value { font-size: 26px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .panel .unit { font-size: 12px; color: #8fc3ee; margin-left: 2px; }
+  #instruments { top: 14px; left: 14px; display: flex; gap: 18px; }
+  #instruments .cell { text-align: left; }
+  #scorebox { top: 14px; right: 14px; text-align: right; }
+  #scorebox .value { font-size: 30px; }
+  #scorebox .sub { font-size: 13px; color: #cfe6ff; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #fuelbox { left: 14px; bottom: 14px; width: 220px; }
+  #fuelbar { height: 12px; border-radius: 6px; background: rgba(255,255,255,0.15); overflow: hidden; margin-top: 6px; }
+  #fuelfill { height: 100%; width: 100%; background: linear-gradient(90deg, #37c978, #a8e063); border-radius: 6px; }
+  #fuelfill.low { background: linear-gradient(90deg, #e05252, #f2a541); }
+  #fueltext { font-size: 12px; color: #cfe6ff; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #attitude { right: 14px; bottom: 14px; text-align: center; padding: 8px; }
+  #attitude canvas { display: block; }
+  #attitude .label { font-size: 10px; letter-spacing: 0.18em; color: #8fc3ee; text-transform: uppercase; margin-top: 4px; }
+  #message { position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+    font-size: 30px; font-weight: 800; color: #ffe9a8; text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+    text-align: center; white-space: nowrap; }
+  #submessage { position: absolute; top: calc(22% + 44px); left: 50%; transform: translateX(-50%);
+    font-size: 16px; color: #dfeeff; text-shadow: 0 1px 6px rgba(0,0,0,0.8); text-align: center; }
+  #stallwarn { position: absolute; top: 110px; left: 50%; transform: translateX(-50%);
+    font-size: 20px; font-weight: 800; color: #ff6b5e; text-shadow: 0 2px 8px rgba(0,0,0,0.8); display: none; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(5, 12, 20, 0.55); z-index: 10; }
+  .overlay.hidden { display: none; }
+  .card { background: rgba(8, 22, 36, 0.92); border: 1px solid rgba(140, 200, 255, 0.4); border-radius: 14px;
+    padding: 28px 36px; max-width: 560px; text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+  .card h1 { margin: 0 0 4px; font-size: 40px; letter-spacing: 0.04em; }
+  .card h2 { margin: 0 0 10px; font-size: 26px; }
+  .card p { margin: 8px 0; font-size: 15px; line-height: 1.55; color: #d5e8ff; }
+  .card .controls { text-align: left; display: inline-block; font-size: 14px; line-height: 1.8; color: #eaf4ff;
+    background: rgba(255,255,255,0.06); border-radius: 8px; padding: 10px 16px; margin: 10px 0; }
+  .card .controls b { color: #ffd479; }
+  .big { font-size: 34px; font-weight: 800; color: #ffd479; margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .btn { pointer-events: auto; cursor: pointer; margin-top: 14px; font-size: 18px; font-weight: 700;
+    color: #06283f; background: #ffd479; border: none; border-radius: 10px; padding: 12px 34px; }
+  .btn:hover { background: #ffe1a1; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Canyon Run: fly a small aircraft through 12 rings in a river canyon, then land back on the runway"></canvas>
+
+<div id="hud">
+  <div id="instruments" class="panel">
+    <div class="cell"><div class="label">Altitude</div><div class="value"><span id="alt">0</span><span class="unit">m</span></div></div>
+    <div class="cell"><div class="label">Speed</div><div class="value"><span id="spd">0</span><span class="unit">m/s</span></div></div>
+    <div class="cell"><div class="label">Heading</div><div class="value"><span id="hdg">000</span><span class="unit">&deg;</span></div></div>
+    <div class="cell"><div class="label">Throttle</div><div class="value"><span id="thr">0</span><span class="unit">%</span></div></div>
+  </div>
+  <div id="scorebox" class="panel">
+    <div class="label">Score</div>
+    <div class="value" id="score">0</div>
+    <div class="sub">Rings <span id="rings">0 / 12</span> &nbsp;·&nbsp; Time <span id="time">0:00</span></div>
+    <div class="sub" id="objective">Fly through the glowing rings</div>
+  </div>
+  <div id="fuelbox" class="panel">
+    <div class="label">Fuel</div>
+    <div id="fuelbar"><div id="fuelfill"></div></div>
+    <div id="fueltext">100% — full throttle burns fuel fast</div>
+  </div>
+  <div id="attitude" class="panel">
+    <canvas id="attcanvas" width="132" height="132"></canvas>
+    <div class="label">Attitude</div>
+  </div>
+  <div id="message"></div>
+  <div id="submessage"></div>
+  <div id="stallwarn">⚠ STALL — ADD THROTTLE, LEVEL WINGS</div>
+</div>
+
+<div id="startScreen" class="overlay">
+  <div class="card">
+    <h1>CANYON RUN</h1>
+    <p>A dawn flight down a winding river canyon. Thread <b>12 glowing rings</b> in order,
+       then turn around and land back on the runway strip to finish the course.</p>
+    <p>Low through the canyon is fast — but the walls are not forgiving. Full throttle drinks
+       fuel; below <b>18 m/s</b> the wings stall and you sink.</p>
+    <div class="controls">
+      <b>↑ / ↓</b> pitch up / down &nbsp;·&nbsp; <b>← / →</b> or <b>A / D</b> bank &amp; turn<br>
+      <b>W</b> / <b>Shift</b> throttle up &nbsp;·&nbsp; <b>S</b> / <b>Ctrl</b> throttle down<br>
+      <b>R</b> restart &nbsp;·&nbsp; <b>P</b> pause &nbsp;·&nbsp; click the sky to fly
+    </div>
+    <p>Ring +100 pts &amp; +6 fuel · Landing bonus for time left and fuel left.</p>
+    <button class="btn" id="startBtn">Take off</button>
+  </div>
+</div>
+
+<div id="pauseScreen" class="overlay hidden">
+  <div class="card">
+    <h2>Paused</h2>
+    <p>Press <b>P</b> or click Resume to keep flying.</p>
+    <button class="btn" id="resumeBtn">Resume</button>
+  </div>
+</div>
+
+<div id="endScreen" class="overlay hidden">
+  <div class="card">
+    <h2 id="endTitle">Course complete</h2>
+    <p id="endReason"></p>
+    <div class="big" id="endScore">0 pts</div>
+    <p id="endDetail"></p>
+    <button class="btn" id="restartBtn">Fly again (R)</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
